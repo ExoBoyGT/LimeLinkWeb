@@ -1,0 +1,33 @@
+:root{--bg:#070907;--panel:#10150e;--line:#243019;--lime:#b6ff2e;--green:#3ddc5a;--text:#fff;--mute:#9aa890}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--text);font:15px/1.45 system-ui,"Segoe UI",sans-serif;height:100dvh}
+#login{min-height:100%;display:grid;place-items:center;padding:20px;
+  background:radial-gradient(circle at 50% 0,#23400f 0,transparent 55%)}
+.card{width:min(380px,100%);background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:34px 30px;
+  display:flex;flex-direction:column;gap:14px;text-align:center;box-shadow:0 20px 70px #000a}
+.card img{align-self:center}
+h1{font-size:34px;letter-spacing:-1px}
+h1 span{color:var(--lime)}
+.sub{color:var(--mute);margin:-10px 0 8px}
+label{text-align:left;color:var(--mute);font-size:13px}
+.card input{display:block;width:100%;margin-top:5px;padding:13px 14px;border-radius:12px;border:1px solid var(--line);
+  background:var(--bg);color:var(--text);font-size:16px;outline:0}
+.card input:focus{border-color:var(--lime);box-shadow:0 0 0 3px #b6ff2e33}
+button{border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:10px;padding:7px 12px;cursor:pointer;font:inherit}
+button:hover{border-color:var(--lime);color:var(--lime)}
+#go{background:var(--lime);color:#0b0f0a;font-weight:700;padding:14px;border-radius:12px;margin-top:6px}
+#go:hover{background:var(--green)}
+#go:disabled{opacity:.6;cursor:wait}
+#status{min-height:22px;color:var(--lime);font-size:14px}
+#remote{display:flex;flex-direction:column;height:100dvh}
+header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 12px;
+  background:var(--panel);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:9px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 9px var(--green)}
+nav{display:flex;gap:6px;flex-wrap:wrap;font-size:13px}
+.danger{color:var(--lime);border-color:var(--lime)}
+#stage{flex:1;min-height:0;display:grid;place-items:center;overflow:hidden;background:#000}
+#screen{max-width:100%;max-height:100%;touch-action:none;outline:0}
+#stage{grid-template:minmax(0,1fr)/minmax(0,1fr)}
+#typer{position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:0;font-size:16px}
