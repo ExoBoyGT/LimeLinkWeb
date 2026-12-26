@@ -31,7 +31,9 @@ function send(obj) {
 async function onMessage(sock, data, password) {
   if (sock !== ws) return;
   if (typeof data === 'string') {
-    if (JSON.parse(data).event === 'offline') lastError = 'ПК не в сети. Проверь название и включена ли передача.';
+    const event = JSON.parse(data).event;
+    if (event === 'offline') lastError = 'ПК не в сети. Проверь название и включена ли передача.';
+    if (event === 'slow') lastError = 'Слишком частые попытки. Подожди минуту.';
     return;
   }
   const buf = new Uint8Array(data);
@@ -43,7 +45,8 @@ async function onMessage(sock, data, password) {
       send({type: 'auth', nonce: m.nonce});
     } else if (m.type === 'denied') {
       lastError = {password: 'Неверный пароль.', locked: 'Слишком много попыток. Подожди 5 минут.',
-                   busy: 'К этому ПК уже кто-то подключён.'}[m.reason] || 'Отказано в доступе.';
+                   busy: 'К этому ПК уже кто-то подключён.',
+                   rejected: 'Хозяин ПК отклонил подключение.'}[m.reason] || 'Отказано в доступе.';
     }
     return;
   }
@@ -147,13 +150,6 @@ screenEl.addEventListener('keydown', e => { e.preventDefault(); held.add(e.code 
 screenEl.addEventListener('keyup', e => { e.preventDefault(); held.delete(e.code + '|' + e.key); key(e.key, e.code, false); });
 screenEl.addEventListener('blur', () => { send({type: 'release'}); held.clear(); });
 const tap = k => { key(k, '', true); key(k, '', false); };
-document.querySelectorAll('[data-key]').forEach(b => b.onclick = () => { tap(b.dataset.key); screenEl.focus(); });
-document.querySelectorAll('[data-combo]').forEach(b => b.onclick = () => {
-  const [mod, k] = b.dataset.combo.split(',');
-  const code = k.length === 1 ? 'Key' + k.toUpperCase() : '';
-  key(mod, '', true); key(k, code, true); key(k, code, false); key(mod, '', false);
-  screenEl.focus();
-});
 // экранная клавиатура телефона
 const typer = $('typer');
 $('kbd').onclick = () => { typer.value = ' '; typer.focus(); };
@@ -164,5 +160,73 @@ typer.addEventListener('input', e => {
   if (!e.isComposing) typer.value = ' ';
 });
 typer.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); tap('Enter'); } });
-$('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('remote').requestFullscreen?.();
+$('full').onclick = async () => {
+  if (document.fullscreenElement) return document.exitFullscreen();
+  await $('remote').requestFullscreen?.();
+  navigator.keyboard?.lock?.().catch(() => {});  // в Chrome/Edge передаёт и Win, Alt+Tab
+  screenEl.focus();
+};
 $('exit').onclick = () => ws?.close();
+
+// ---------- разделы и сеть ----------
+const showPage = name => {
+  document.querySelectorAll('[data-page]').forEach(b => b.classList.toggle('on', b.dataset.page === name));
+  ['connect', 'net'].forEach(p => { $('page-' + p).hidden = p !== name; });
+};
+document.querySelectorAll('[data-page]').forEach(b => { b.onclick = () => showPage(b.dataset.page); });
+
+let netSock = null;
+const netSay = t => { $('netstatus').textContent = t; };
+const netView = joined => { $('netform').hidden = joined; $('netleave').hidden = !joined; if (!joined) $('peers').replaceChildren(); };
+
+async function openCard(key, blob) {
+  try {
+    const raw = b64(blob);
+    const plain = await crypto.subtle.decrypt({name: 'AES-GCM', iv: raw.subarray(0, 12)}, key, raw.subarray(12));
+    const card = JSON.parse(dec.decode(plain));
+    return typeof card.pc === 'string' ? card : null;
+  } catch { return null; }
+}
+
+function drawPeers(cards) {
+  cards.sort((a, b) => (b.on - a.on) || a.pc.localeCompare(b.pc));
+  $('peers').replaceChildren(...cards.map(card => {
+    const li = document.createElement('li'), dot = document.createElement('i');
+    const name = document.createElement('b'), button = document.createElement('button');
+    dot.className = card.on ? 'live' : '';
+    name.textContent = card.pc;  // только textContent: имя приходит извне
+    const onlyApp = card.via === 'ip';
+    button.textContent = !card.on ? 'Выключен' : onlyApp ? 'Только из программы' : 'Подключиться';
+    button.disabled = !card.on || onlyApp;
+    button.onclick = () => { $('name').value = card.pc; showPage('connect'); $('pass').value = ''; $('pass').focus(); status('Введи пароль этого ПК'); };
+    li.append(dot, name, button);
+    return li;
+  }));
+  netSay(cards.length ? 'Компьютеров в сети: ' + cards.length : 'Пока пусто. Проверь название и пароль сети.');
+}
+
+$('netform').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!window.isSecureContext) return netSay('Открой сайт по https://');
+  netView(true); netSay('Вхожу…');
+  const mine = {};
+  netSock = mine;
+  const base = await crypto.subtle.importKey('raw', enc.encode($('netpass').value), 'PBKDF2', false, ['deriveBits']);
+  const salt = enc.encode('limelink-net:' + $('netname').value.trim().toLowerCase());
+  const bits = new Uint8Array(await crypto.subtle.deriveBits({name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 600000}, base, 512));
+  const key = await crypto.subtle.importKey('raw', bits.slice(32), 'AES-GCM', false, ['decrypt']);
+  if (netSock !== mine) return;
+  $('netpass').value = '';
+  const id = Array.from(bits.slice(0, 16), x => x.toString(16).padStart(2, '0')).join('');
+  const url = new URL('ws/net?id=' + id, location.href);
+  url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const sock = netSock = new WebSocket(url);
+  let turn = 0;
+  sock.onmessage = async ev => {
+    const current = ++turn;
+    const cards = (await Promise.all(JSON.parse(ev.data).peers.map(p => openCard(key, p)))).filter(Boolean);
+    if (netSock === sock && current === turn) drawPeers(cards);
+  };
+  sock.onclose = () => { if (netSock === sock) { netView(false); netSay('Связь с сетью прервалась, войди ещё раз.'); } };
+});
+$('netleave').onclick = () => { const s = netSock; netSock = null; s?.close?.(); netView(false); netSay(''); };

@@ -5,32 +5,46 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>LimeLink — твой ПК всегда рядом</title>
 <link rel="icon" href="static/favicon.ico">
-<link rel="stylesheet" href="static/style.css">
+<link rel="stylesheet" href="static/style.css?v=3">
 </head>
 <body>
 <main id="login">
-  <form id="form" class="card">
-    <img src="static/logo.png" alt="" width="76" height="76">
-    <h1>Lime<span>Link</span></h1>
-    <p class="sub">Твой компьютер из любой точки мира</p>
-    <label>Название ПК<input id="name" required minlength="3" maxlength="32" autocomplete="username" placeholder="my-pc"></label>
-    <label>Пароль<input id="pass" type="password" required autocomplete="current-password" placeholder="••••••••••"></label>
-    <button id="go">Подключиться</button>
-    <p id="status" role="status"></p>
-  </form>
+  <aside>
+    <div class="logo"><img src="static/logo.png" alt="" width="40" height="40"><b>Lime<span>Link</span></b></div>
+    <button type="button" data-page="connect" class="on">➜ Подключиться</button>
+    <button type="button" data-page="net">◉ Сеть</button>
+  </aside>
+  <div class="content">
+    <section id="page-connect">
+      <h1>Подключиться</h1>
+      <p class="sub">Твой компьютер из любой точки мира</p>
+      <form id="form" class="card">
+        <label>Название ПК<input id="name" required minlength="3" maxlength="32" autocomplete="username" placeholder="my-pc"></label>
+        <label>Пароль ПК<input id="pass" type="password" required autocomplete="current-password"></label>
+        <button id="go" class="primary">Подключиться</button>
+        <p id="status" role="status"></p>
+      </form>
+    </section>
+    <section id="page-net" hidden>
+      <h1>Сеть</h1>
+      <p class="sub">Все твои компьютеры в одном списке</p>
+      <form id="netform" class="card">
+        <label>Название сети<input id="netname" required minlength="3" autocomplete="off"></label>
+        <label>Пароль сети<input id="netpass" type="password" required minlength="10" autocomplete="off"></label>
+        <button id="netgo" class="primary">Войти в сеть</button>
+      </form>
+      <p id="netstatus" role="status"></p>
+      <button id="netleave" type="button" hidden>Выйти из сети</button>
+      <ul id="peers"></ul>
+    </section>
+  </div>
 </main>
 
 <section id="remote" hidden>
   <header>
     <div class="brand"><img src="static/logo.png" alt="" width="28" height="28"><b id="title"></b><i class="dot"></i></div>
     <nav>
-      <button data-key="Escape">Esc</button>
-      <button data-key="Tab">Tab</button>
-      <button data-key="Meta">Win</button>
-      <button data-combo="Alt,Tab">Alt+Tab</button>
-      <button data-combo="Control,c">Копир.</button>
-      <button data-combo="Control,v">Встав.</button>
-      <button id="kbd">Клавиатура</button>
+      <button id="kbd" class="touch">Клавиатура</button>
       <button id="full">Весь экран</button>
       <button id="exit" class="danger">Отключиться</button>
     </nav>
@@ -38,6 +52,6 @@
   <div id="stage"><canvas id="screen" tabindex="0"></canvas></div>
   <input id="typer" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Ввод текста">
 </section>
-<script src="static/app.js"></script>
+<script src="static/app.js?v=3"></script>
 </body>
 </html>

@@ -1,9 +1,11 @@
 """LimeLink: сервер-посредник. Отдаёт сайт и пересылает зашифрованные сообщения
 между браузером и ПК. Пароль сюда не передаётся, содержимое сервер не читает."""
+import base64
 import itertools
 import json
 import os
 import re
+import time
 from pathlib import Path
 
 from aiohttp import web, WSMsgType
@@ -15,6 +17,23 @@ MAX_CLIENTS_PER_PC = 5
 
 hosts = {}  # имя ПК -> {"ws": ws, "clients": {cid: ws}}
 ids = itertools.count(1)
+
+nets = {}  # номер сети -> {ws: зашифрованная карточка ПК или None}
+NET_RE = re.compile(r"^[0-9a-f]{32}$")
+MAX_NETS, MAX_MEMBERS, MAX_CARD = 500, 50, 2048
+recent = {}  # IP -> времена последних подключений
+PER_MINUTE = 30
+
+
+def too_often(request):
+    ip = request.headers.get("CF-Connecting-IP") or \
+        request.headers.get("X-Forwarded-For", "").split(",")[0].strip() or request.remote
+    now = time.monotonic()
+    if len(recent) > 10000:
+        recent.clear()
+    times = recent[ip] = [t for t in recent.get(ip, []) if now - t < 60]
+    times.append(now)
+    return len(times) > PER_MINUTE
 
 
 async def host_ws(request):
@@ -51,6 +70,10 @@ async def host_ws(request):
 async def client_ws(request):
     ws = web.WebSocketResponse(heartbeat=25, max_msg_size=64 * 1024)
     await ws.prepare(request)
+    if too_often(request):
+        await ws.send_str(json.dumps({"event": "slow"}))
+        await ws.close()
+        return ws
     room = hosts.get(request.query.get("name", "").strip().lower())
     if room is None or len(room["clients"]) >= MAX_CLIENTS_PER_PC:
         await ws.send_str(json.dumps({"event": "offline"}))
@@ -73,6 +96,41 @@ async def client_ws(request):
     return ws
 
 
+async def tell_members(room):
+    text = json.dumps({"peers": [base64.b64encode(c).decode() for c in room.values() if c]})
+    for member in list(room):
+        try:
+            await member.send_str(text)
+        except ConnectionError:
+            pass
+
+
+async def net_ws(request):
+    """Список ПК в сети. Карточки зашифрованы паролем сети, сервер их не читает."""
+    ws = web.WebSocketResponse(heartbeat=25, max_msg_size=MAX_CARD)
+    await ws.prepare(request)
+    net = request.query.get("id", "")
+    if (not NET_RE.match(net) or too_often(request) or (net not in nets and len(nets) >= MAX_NETS)
+            or len(nets.get(net, ())) >= MAX_MEMBERS):
+        await ws.close()
+        return ws
+    room = nets.setdefault(net, {})
+    room[ws] = None
+    try:
+        await tell_members(room)
+        async for msg in ws:
+            if msg.type == WSMsgType.BINARY and room[ws] != msg.data:
+                room[ws] = msg.data
+                await tell_members(room)
+    finally:
+        room.pop(ws, None)
+        if room:
+            await tell_members(room)
+        elif nets.get(net) is room:
+            del nets[net]
+    return ws
+
+
 async def index(_):
     return web.FileResponse(STATIC / "index.html")
 
@@ -80,7 +138,7 @@ async def index(_):
 def make_app():
     app = web.Application()
     app.add_routes([web.get("/", index), web.get("/ws/host", host_ws),
-                    web.get("/ws/client", client_ws), web.static("/static", STATIC)])
+                    web.get("/ws/client", client_ws), web.get("/ws/net", net_ws), web.static("/static", STATIC)])
     return app
 
 
